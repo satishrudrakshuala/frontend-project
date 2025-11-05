@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Academic Research Collaboration Platform — Project & Code</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#fff;--accent:#1f6feb;--muted:#666}
+    body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial; margin:0; background:var(--bg); color:#111}
+    header{background:linear-gradient(90deg,#0f172a,#1f2937); color:#fff; padding:28px 32px}
+    h1{margin:0;font-size:20px}
+    .container{max-width:1000px;margin:24px auto;padding:0 16px}
+    .card{background:var(--card);border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 6px 18px rgba(15,23,42,0.08)}
+    pre{background:#0b1220;color:#e6eef8;padding:12px;border-radius:8px;overflow:auto}
+    code{font-family:monospace;font-size:13px}
+    nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+    a.btn{background:var(--accent);color:#fff;padding:8px 10px;border-radius:8px;text-decoration:none}
+    .muted{color:var(--muted)}
+    .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    @media (max-width:800px){.two-col{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>Academic Research Collaboration Platform — FEDF-PS47</h1>
+      <p class="muted">Project spec, architecture, DB schema, API design, and starter full-stack snippets (HTML single-file view).</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2>Project Overview</h2>
+      <p>Build a web app for academic researchers to create and manage projects, share documents, communicate, and form partnerships. Roles: <strong>Admin</strong>, <strong>Researcher</strong>, <strong>Guest</strong>.</p>
+      <nav>
+        <a class="btn" href="#features">Features</a>
+        <a class="btn" href="#architecture">Architecture</a>
+        <a class="btn" href="#data-model">Data Model</a>
+        <a class="btn" href="#api">API</a>
+        <a class="btn" href="#code-samples">Code Samples</a>
+      </nav>
+    </section>
+
+    <section id="features" class="card">
+      <h2>Key Features</h2>
+      <ul>
+        <li>Auth & role-based access (JWT)</li>
+        <li>Researcher profiles, project lifecycle & membership</li>
+        <li>Document upload with versioning & previews</li>
+        <li>Tasks, milestones, comments, project chat</li>
+        <li>Search & discovery, notifications, admin dashboard</li>
+      </ul>
+    </section>
+
+    <section id="architecture" class="card">
+      <h2>High-Level Architecture</h2>
+      <div class="two-col">
+        <div>
+          <h3>Frontend</h3>
+          <p>React (Vite), MUI, react-router, axios.</p>
+        </div>
+        <div>
+          <h3>Backend</h3>
+          <p>Node.js + Express, MongoDB (Mongoose), JWT, multer (uploads), S3 for production.</p>
+        </div>
+      </div>
+      <p class="muted">Realtime via Socket.IO; file storage on S3 or similar; host frontend on Vercel/Netlify and backend on Render/Heroku/DigitalOcean.</p>
+    </section>
+
+    <section id="data-model" class="card">
+      <h2>Data Model (summary)</h2>
+      <ul>
+        <li><strong>User:</strong> name, email, passwordHash, affiliation, interests, bio, role</li>
+        <li><strong>Project:</strong> title, description, tags, visibility, owner, members, milestones</li>
+        <li><strong>Document:</strong> projectRef, title, filename, storageUrl, version, uploadedBy</li>
+        <li><strong>Task, Comment, Notification</strong> — standard fields (assignee, status, text, payload)</li>
+      </ul>
+    </section>
+
+    <section id="api" class="card">
+      <h2>Selected API Endpoints</h2>
+      <ul>
+        <li>POST <code>/api/auth/register</code> — register</li>
+        <li>POST <code>/api/auth/login</code> — login (returns JWT)</li>
+        <li>GET/POST/PUT/DELETE <code>/api/projects</code> — project CRUD</li>
+        <li>POST <code>/api/projects/:id/documents</code> — upload document</li>
+      </ul>
+    </section>
+
+    <section id="code-samples" class="card">
+      <h2>Starter Code (selected snippets)</h2>
+      <h3>Backend — server.js (express + mongoose)</h3>
+      <pre><code>// server.js
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+const dotenv = require('dotenv');
+
+dotenv.config();
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const authRoutes = require('./routes/auth');
+const projectRoutes = require('./routes/projects');
+const documentRoutes = require('./routes/documents');
+
+app.use('/api/auth', authRoutes);
+app.use('/api/projects', projectRoutes);
+app.use('/api/documents', documentRoutes);
+
+mongoose.connect(process.env.MONGO_URI).then(()=>{
+  app.listen(process.env.PORT||5000, ()=>console.log('Server running'))
+})
+</code></pre>
+
+      <h3>Backend — auth route (register/login)</h3>
+      <pre><code>// routes/auth.js (snippet)
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+router.post('/register', async (req,res)=>{
+  const {name,email,password}=req.body;
+  const hash = await bcrypt.hash(password,10);
+  const user = new User({name,email,passwordHash:hash});
+  await user.save();
+  res.json({message:'ok'});
+});
+
+router.post('/login', async (req,res)=>{
+  const {email,password}=req.body;
+  const user = await User.findOne({email});
+  const ok = user && await bcrypt.compare(password,user.passwordHash);
+  if(!ok) return res.status(400).json({message:'Invalid'});
+  const token = jwt.sign({id:user._id,role:user.role}, process.env.JWT_SECRET, {expiresIn:'8h'});
+  res.json({token,user:{id:user._id,name:user.name,email:user.email}});
+});
+</code></pre>
+
+      <h3>Backend — document upload (multer local storage)</h3>
+      <pre><code>// routes/documents.js (snippet)
+const multer = require('multer');
+const storage = multer.diskStorage({
+  destination: (req,file,cb)=>cb(null,'uploads/'),
+  filename: (req,file,cb)=>cb(null,Date.now()+ '-' + file.originalname)
+});
+const upload = multer({storage});
+
+router.post('/:projectId/upload', auth, upload.single('file'), async (req,res)=>{
+  const doc = new Document({
+    project:req.params.projectId,
+    title:req.body.title||req.file.originalname,
+    filename:req.file.filename,
+    storageUrl:/uploads/${req.file.filename},
+    uploadedBy:req.user.id
+  });
+  await doc.save();
+  res.json(doc);
+});
+</code></pre>
+
+      <h3>Frontend — basic React App (App.jsx)</h3>
+      <pre><code>// src/App.jsx
+import React from 'react'
+import { Routes, Route, Link } from 'react-router-dom'
+import { Container, AppBar, Toolbar, Typography, Button } from '@mui/material'
+import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
+
+export default function App(){
+  return (
+    &lt;div&gt;
+      &lt;AppBar position="static"&gt;
+        &lt;Toolbar&gt;
+          &lt;Typography variant="h6" sx={{ flexGrow: 1 }}&gt;ResearchCollab&lt;/Typography&gt;
+          &lt;Button color="inherit" component={Link} to="/"&gt;Dashboard&lt;/Button&gt;
+          &lt;Button color="inherit" component={Link} to="/login"&gt;Login&lt;/Button&gt;
+        &lt;/Toolbar&gt;
+      &lt;/AppBar&gt;
+      &lt;Container sx={{ mt: 4 }}&gt;
+        &lt;Routes&gt;
+          &lt;Route path="/" element={&lt;Dashboard /&gt;} /&gt;
+          &lt;Route path="/login" element={&lt;Login /&gt;} /&gt;
+        &lt;/Routes&gt;
+      &lt;/Container&gt;
+    &lt;/div&gt;
+  )
+}
+</code></pre>
+
+      <h3>Frontend — Dashboard (fetch projects)</h3>
+      <pre><code>// src/pages/Dashboard.jsx (snippet)
+import React, {useEffect,useState} from 'react'
+import axios from 'axios'
+
+export default function Dashboard(){
+  const [projects,setProjects]=useState([])
+  useEffect(()=>{load()},[])
+  async function load(){
+    const token = localStorage.getItem('token')
+    const res = await axios.get('/api/projects',{headers:{Authorization:Bearer ${token}}})
+    setProjects(res.data)
+  }
+  return &lt;div&gt;{projects.map(p=&gt;&lt;div key={p._id}&gt;{p.title}&lt;/div&gt;)}&lt;/div&gt;
+}
+</code></pre>
+
+      <p class="muted">Note: these are starter snippets — expand and harden for production. Replace local file storage with S3, add validation, tests, logging, and CI/CD before production deployment.</p>
+    </section>
+
+    <section class="card">
+      <h2>Quick Start</h2>
+      <ol>
+        <li>Clone backend and frontend folders.</li>
+        <li>Create <code>.env</code> with <code>MONGO_URI</code> and <code>JWT_SECRET</code>.</li>
+        <li>Install dependencies and run backend (nodemon) and frontend (vite).</li>
+        <li>Register a user and start creating projects.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Want the full files?</h2>
+      <p>If you want, I can generate a downloadable ZIP containing the full backend and frontend starter files (package.json, server.js, routes, models, React app). Tell me "Create ZIP" and I'll produce the files for you.</p>
+    </section>
+
+    <footer style="text-align:center;margin:20px 0;color:var(--muted)">Generated HTML preview — modify as you like.</footer>
+  </main>
+</body>
+</html>
